@@ -2,19 +2,19 @@
 //
 // Behavior: remember the folder of the file manager (Explorer / Total Commander / Double Commander) the user used last.
 // When the user comes back to a standard Open / Save As dialog of another program, jump it to that folder.
-// No UI besides the tray icon and its menu (Run at Startup, About, Exit).
+// No UI besides the tray icon, its menu (Settings, About, Exit) and the Settings window.
 #include <windows.h>
 #include <windowsx.h>
 #include <objbase.h>  // CoInitializeEx; not pulled in by WIN32_LEAN_AND_MEAN
 #include <algorithm>
 #include <string>
 #include <vector>
-#include "Autostart.h"
 #include "DialogAdapter.h"
 #include "DialogWatcher.h"
+#include "Elevation.h"
 #include "FileManagers.h"
-#include "SetIconDialog.h"
 #include "Settings.h"
+#include "SettingsDialog.h"
 #include "TrayIcon.h"
 
 namespace {
@@ -24,18 +24,16 @@ constexpr wchar_t kAppName[] = L"The Last Folder";
 constexpr wchar_t kVersion[] = L"0.4.0 (prototype)";
 
 enum : UINT { WM_TRAYICON = WM_APP + 1 };
-enum : UINT { ID_ABOUT = 1001, ID_EXIT = 1002, ID_STARTUP = 1003, ID_SETICON = 1004 };
+enum : UINT { ID_ABOUT = 1001, ID_EXIT = 1002, ID_SETTINGS = 1003 };
 constexpr UINT_PTR kAutoNavTimer = 1;
 constexpr UINT_PTR kVerifyTimer = 2;
 constexpr UINT kAutoNavDelayMs = 250;  // let a freshly shown dialog finish initializing
 constexpr UINT kVerifyIntervalMs = 100;
 constexpr int kVerifyMaxTicks = 20;    // ~2 s
 
-// Built every time the menu is shown, so the check mark always reflects what the registry says right now.
 void ShowTrayMenu(TrayIcon& tray, POINT pt) {
     const MenuItem items[] = {
-        {ID_STARTUP, L"Run at Startup", Autostart::IsEnabled()},
-        {ID_SETICON, L"Set Icon"},
+        {ID_SETTINGS, L"Settings"},
         {0, nullptr},  // separator
         {ID_ABOUT, L"About"},
         {ID_EXIT, L"Exit"},
@@ -50,7 +48,7 @@ struct App {
     FileManagers fm;
     UINT taskbarCreated = 0;
     bool aboutOpen = false;
-    bool setIconOpen = false;
+    bool settingsOpen = false;
 
     // A dialog opens as usual and is never jumped the first time it is seen. It only jumps when the user comes
     // back to it after having used a file manager: `serial` is FileManagers::Serial() as of the last time that
@@ -156,11 +154,36 @@ void ApplyConfiguredIcon(TrayIcon& tray) {
     tray.SetDefaultIcon();
 }
 
-void ShowSetIcon(HWND hwnd, App& app) {
-    if (app.setIconOpen) return;
-    app.setIconOpen = true;
-    if (ShowSetIconDialog(GetModuleHandleW(nullptr), hwnd)) ApplyConfiguredIcon(app.tray);
-    app.setIconOpen = false;
+// "Run as administrator" was just switched on: take effect now by starting an elevated copy and quitting this one. If the
+// user answers No to the UAC question (or it cannot be started), keep running as before; the setting stays saved and is
+// tried again at the next start.
+void SwitchToElevated(HWND hwnd) {
+    if (Elevation::IsElevated() || Elevation::IsElevatedChild()) return;  // nothing to gain
+    switch (Elevation::RelaunchElevated()) {
+        case Elevation::Result::Started:
+            DestroyWindow(hwnd);  // the elevated copy adds its own tray icon
+            return;
+        case Elevation::Result::Cancelled:
+            MessageBoxW(hwnd, L"Administrator approval was declined, so the program keeps running as it is.\n\nThe setting is "
+                              L"saved and will be tried again the next time the program starts.",
+                        L"Settings", MB_OK | MB_ICONINFORMATION);
+            return;
+        case Elevation::Result::Failed:
+            MessageBoxW(hwnd, L"Windows could not start the program as administrator, so it keeps running as it is.\n\nThe "
+                              L"setting is saved and will be tried again the next time the program starts.",
+                        L"Settings", MB_OK | MB_ICONWARNING);
+            return;
+    }
+}
+
+void ShowSettings(HWND hwnd, App& app) {
+    if (app.settingsOpen) return;
+    app.settingsOpen = true;
+    bool adminTurnedOn = false;
+    const bool applied = ShowSettingsDialog(GetModuleHandleW(nullptr), hwnd, &adminTurnedOn);
+    if (applied) ApplyConfiguredIcon(app.tray);
+    app.settingsOpen = false;
+    if (applied && adminTurnedOn) SwitchToElevated(hwnd);  // last: it may destroy the window
 }
 
 void ShowAbout(HWND hwnd, App& app) {
@@ -198,8 +221,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_COMMAND:
             if (LOWORD(wp) == ID_ABOUT) ShowAbout(hwnd, *app);
-            else if (LOWORD(wp) == ID_STARTUP) Autostart::SetEnabled(!Autostart::IsEnabled());  // a failure leaves the check unchanged
-            else if (LOWORD(wp) == ID_SETICON) ShowSetIcon(hwnd, *app);
+            else if (LOWORD(wp) == ID_SETTINGS) ShowSettings(hwnd, *app);
             else if (LOWORD(wp) == ID_EXIT) DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
@@ -222,6 +244,13 @@ struct ComScope {  // declared before App so it is released last
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    // "Run as administrator": if it is switched on and we are not elevated yet, hand over to an elevated copy before
+    // anything else is set up (no tray icon is added by this copy). If the user declines the UAC question, or it cannot be
+    // done, carry on as a normal copy. The elevated copy is started with a flag so that it never tries this again.
+    if (Settings::LoadRunAsAdmin() && !Elevation::IsElevated() && !Elevation::IsElevatedChild() &&
+        Elevation::RelaunchElevated() == Elevation::Result::Started)
+        return 0;
+
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
     ComScope com;

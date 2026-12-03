@@ -17,6 +17,51 @@ Output: `src\out\thelastfolder.exe` (the temporary `out-test`/`out-v2` build fol
 An earlier run of this test gave wrong results because an older build was still running and two instances acted on the
 same dialog (it even garbled the file name). Running two instances is not prevented by the app; keep to one.
 
+## Run as administrator (added 2026-12-03, after release 0.4.0; not released yet)
+Third check box in the Settings window ("General" group), worded as the product owner asked: "Run as administrator (needed
+for elevated programs; asks for UAC approval at each start)". Reason: a normal-integrity program cannot message or hear
+events from an elevated one (UIPI), so dialogs of elevated programs were out of reach (previously listed as untested).
+- Mechanism (`src/Elevation.*`, setting in `src/Settings.*`): value `RunAsAdministrator` (DWORD) under
+  `HKCU\Software\TheLastFolder`. At start, if it is on and the process is not elevated and not an elevated child, the program
+  starts a copy of itself with `ShellExecuteEx` verb `runas` and flag `--elevated`, then quits (no tray icon is added by the
+  first copy). The elevated copy never tries again. Declining UAC or a failure: the program carries on unelevated.
+  Turning the box on in Settings and pressing Apply does the same immediately; turning it off takes effect at the next
+  start (an elevated process cannot give its rights back). Apply stays all-or-nothing (admin, startup and icon are written in
+  order and rolled back if a later one fails). Nothing answers or bypasses UAC.
+- Verified: the window shows the box (long text wraps to two lines, looked at); ticking and Apply saves `1`, unticking saves
+  `0`; Cancel changes nothing; a refused Apply (no icon file chosen) writes nothing; with the setting saved as on and the
+  program started with `--elevated` it just runs (no loop, still one copy); `IsElevated` / `IsElevatedChild` report correctly
+  from a probe (`poc/elevprobe.cpp`); the main feature (jump in Open, Save As and Select Folder) still works with the new build.
+  All run with the user's real registry values snapshotted and restored (verified equal afterwards).
+- **NOT verified:** the actual elevation. It shows a UAC question on the secure desktop that cannot (and must not) be
+  answered by a test, so the paths "UAC accepted: the elevated copy takes over", "UAC declined: message and carry on", the
+  behavior at login together with Run at Startup, and that dialogs of an elevated program then really get the jump, are all
+  untested. Please try: tick the box, Apply, answer Yes; then open a dialog in a program that is itself run as administrator.
+  Also unchecked: standard (non-admin) accounts, where Windows asks for an administrator's credentials, and the HKCU
+  settings read by an elevated copy running under a different account.
+
+## Settings window (added 2026-12-03, after release 0.4.0; not released yet)
+The two menu items **Run at Startup** and **Set Icon** (sections below) are now one **Settings** item. The tray menu is
+Settings, separator, About, Exit. `src/SetIconDialog.*` became `src/SettingsDialog.*`; the dialog (template in `src/app.rc`) has
+two group boxes, "General" (check box Run at Startup) and "Tray icon" (check box Set custom icon, Browse, chosen file to its
+right), and Apply / Cancel. Behavior of each setting is unchanged; the menu no longer needs to re-read the registry because
+the window reads the startup state each time it opens. Recorded in `PRODUCT_SPEC.md` (fourth change) and `CLAUDE.md`.
+- Apply checks everything before writing anything: no icon file chosen, or a file that is not an icon, refuses the whole
+  Apply and leaves the startup entry untouched too. If the icon cannot be saved after the startup entry was changed, the
+  startup change is rolled back.
+- Verified (built exe from `src\out`, driven with messages to its own windows, registry checked after every step, the
+  window also captured and looked at): the window shows the real startup state; unticking Run at Startup + Apply removes the
+  entry and ticking + Apply restores the identical value; an Apply with a startup change plus a custom icon without a file
+  is refused and the startup entry stays as it was; one Apply that sets the custom icon via Browse saves it and the tray
+  icon turns orange at once; unticking the icon + Apply brings back the built-in (violet) icon and keeps the path; reopened,
+  the box is unticked and the file is shown dimmed; Cancel changes nothing.
+- Not verified: a real mouse click on the menu item and the buttons; the window above 100% display scaling.
+- **Test-process lesson:** while testing this, the registry showed that the product owner had already switched on Run at
+  Startup and had a settings key (`HKCU\Software\TheLastFolder`) from using the previous build. An earlier test cleanup of mine
+  then removed that key without checking whether it existed beforehand, so any custom icon choice stored there was lost (the
+  startup entry was not touched and was restored byte for byte after later tests). From now on tests snapshot the real
+  `Run` entry, its `StartupApproved` mark and the settings key first, and only remove what did not exist before.
+
 ## Select Folder dialogs (added 2026-11-28, after release 0.4.0; not released yet)
 Reported by the product owner: the app did nothing in a "Select Folder" dialog (seen when Claude Code asked for a folder).
 Cause: `DialogAdapter` deliberately ignored the folder picker (edit id 1152). That was based on an assumption written in

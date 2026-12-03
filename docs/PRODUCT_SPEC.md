@@ -22,6 +22,21 @@
 > built-in icon but keeps the chosen path so it can be switched on again. This needs the choice to survive a restart, so
 > two values are stored in the registry (`HKCU\Software\TheLastFolder`: `CustomIconEnabled`, `CustomIconPath`). It overrides
 > the earlier "no settings" rule only to that extent; the program still creates no file of its own.
+>
+> **Fourth change (requested by the product owner, 2026-12-03): one "Settings" window.** The two items above are merged. The
+> tray menu is now **Settings**, a separator, **About**, **Exit**. "Settings" opens one window with two groups, "General"
+> (check box "Run at Startup") and "Tray icon" (check box "Set custom icon", Browse button, the chosen file shown to its
+> right), and "Apply" / "Cancel". Nothing else changes: same two registry locations, same behavior of each setting.
+>
+> **Fifth change (requested by the product owner, 2026-12-03): "Run as administrator".** A third check box in the Settings
+> window's "General" group, worded "Run as administrator (needed for elevated programs; asks for UAC approval at each
+> start)". Purpose: the dialogs of elevated programs cannot be reached by a normal-integrity program (UIPI), so the user no
+> longer has to right-click and choose "Run as administrator" each time. Mechanism: a saved preference
+> (`HKCU\Software\TheLastFolder\RunAsAdministrator`); when it is on and the program is not elevated, it starts an elevated copy
+> of itself with the standard `runas` verb (Windows shows the UAC question; the program never answers it) and quits. The
+> elevated copy is started with `--elevated` so it never tries again. It also applies immediately when switched on. This
+> overrides the earlier "do not attempt to bypass UAC or security boundaries" note only in the sense that the user asks
+> Windows for elevation in the normal way; nothing is bypassed.
 
 ## 1. Product concept
 

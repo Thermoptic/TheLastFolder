@@ -30,13 +30,17 @@ Before writing code, read all documents in `docs/`.
 - Native Win32 implementation.
 - One portable executable.
 - A system tray icon while running.
-- Right-click tray menu with **Run at Startup** (checkable), **Set Icon**, **About** and **Exit** only. (Set Icon was added at
-  the product owner's request on 2026-11-26: a small dialog for a custom tray icon.) (Run at Startup was added at the
-  product owner's request on 2026-11-24; it is the per-user `Run` registry value, not a settings system.)
+- Right-click tray menu with **Settings**, **About** and **Exit** only. **Settings** opens one small window with two groups:
+  "General" (**Run at Startup**, the per-user `Run` registry value, and **Run as administrator**, which restarts the program
+  elevated through the normal Windows UAC question) and "Tray icon" (custom icon: check box, Browse, chosen file shown), with
+  Apply / Cancel. (Run at Startup was added at the product owner's request on 2026-11-24, Set Icon on 2026-11-26, both were
+  moved into one Settings window on 2026-12-03, and Run as administrator was added the same day. A few small registry
+  entries, not a settings system.)
 - No conventional main window.
 - Temporary Quick Switch overlay only when relevant.
-- No settings or configuration files. (The only things the program ever writes are two optional per-user registry entries: the
-  startup entry, and the custom icon choice under `HKCU\Software\TheLastFolder`. No files.)
+- No settings or configuration files. (The only things the program ever writes are a few optional per-user registry entries:
+  the startup entry, and the icon and administrator choices under `HKCU\Software\TheLastFolder`. No files.)
+- Never try to bypass or answer UAC. "Run as administrator" only asks Windows for elevation (`runas`); the user decides.
 
 ## Build discipline
 

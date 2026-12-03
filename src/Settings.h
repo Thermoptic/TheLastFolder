@@ -14,4 +14,8 @@ struct CustomIcon {
 CustomIcon LoadCustomIcon();
 bool SaveCustomIcon(const CustomIcon& value);
 
+// "Run as administrator": start elevated (the program restarts itself with a UAC question). Off if never set.
+bool LoadRunAsAdmin();
+bool SaveRunAsAdmin(bool value);
+
 }  // namespace Settings
