@@ -132,7 +132,7 @@ so you can tick the box again later and get your icon back without browsing for 
 
 ## Status
 
-A working prototype, version 0.4. Tried by hand and automatically tested against test dialogs, on Windows 10 x64 only.
+A working prototype, version 0.5. Tried by hand and automatically tested against test dialogs, on Windows 10 x64 only.
 Expect rough edges, and treat anything not listed below as unverified rather than supported.
 
 Known limits:
